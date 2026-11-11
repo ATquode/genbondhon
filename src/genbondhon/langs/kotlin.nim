@@ -89,6 +89,7 @@ func translateProcToJNI(
   var jstringTbl: Table[string, string]
   var jenumTbl: Table[string, (string, string)]
   var tupleWithStringList: seq[string]
+  var arrayList: seq[(string, string)]
   if paramNode.isSome:
     let formalParamNode = paramNode.get()
     for i in 1 ..< formalParamNode.safeLen:
@@ -107,7 +108,14 @@ func translateProcToJNI(
       elif tupleNameSigTbl.contains(origParamType):
         trParamType = "jobject"
       for paramName in paramNames:
-        let trParam = &"{trParamType} {paramName}"
+        var trParam = &"{trParamType} {paramName}"
+        if origParamType.contains("|"):
+          let containerTypeInfo = origParamType.split("|")
+          case containerTypeInfo[0]
+          of "array":
+            let paramType = containerTypeInfo[1]
+            arrayList.add((paramName, paramType))
+            trParam = &"""{paramType.replaceTypeJNI & "Array"} {paramName}"""
         trParamList.add(trParam)
         if trParamType == "jstring":
           jstringTbl[paramName] = "c_" & paramName
@@ -152,6 +160,8 @@ func translateProcToJNI(
     trRetType = "cint" # Kotlin enum -> nim cint -> JNI jint
     if not wrFuncName.contains("Val"):
       wrFuncName = funcName.wrapperFuncName
+  # TODO: refactor so that the type getters, release calls and wrapping them around procCall and handling the return line
+  # can be done without splitting and finding return/procCall lines from retBody.
   let procCallStmt = &"""{funcName}({callableParamList.join(", ")})"""
   var retBody =
     if origRetType == "void":
@@ -270,6 +280,40 @@ func translateProcToJNI(
     retBody =
       &"""{retBody}
     return {createTupleFunc}({retTupleParams});"""
+  if arrayList.len > 0:
+    var getArrays, releaseArrays: seq[string]
+    for (paramName, paramType) in arrayList:
+      let jParamName = "c_" & paramName
+      let getArrayCode =
+        &"""auto {jParamName} = env->Get{paramType.capitalizeAscii}ArrayElements({paramName}, nullptr);"""
+      getArrays.add(getArrayCode)
+      let releaseArrayCode =
+        &"""env->Release{paramType.capitalizeAscii}ArrayElements({paramName}, {jParamName}, JNI_ABORT);"""
+      releaseArrays.add(releaseArrayCode)
+    retBody = retBody
+      .split("\n")
+      .mapIt(
+        block:
+          if it.contains(funcName):
+            let procCallLine = it.multiReplace(@arrayList.mapIt((it[0], "c_" & it[0])))
+            if not it.contains("auto data =") and it.contains("return "):
+              let trimmedStart = procCallLine.strip(trailing = false)
+              let spaceCount = procCallLine.len - trimmedStart.len
+              &"""{" ".repeat(spaceCount)}auto data = {trimmedStart.replace("return ", "")}"""
+            else:
+              procCallLine
+          else:
+            it
+      )
+      .join("\n")
+    retBody =
+      &"""{getArrays.join("\n    ")}
+    {retBody}
+    {releaseArrays.join("\n    ")}"""
+    if origRetType != "void":
+      retBody =
+        &"""{retBody}
+    return data;"""
 
   result =
     &"""
