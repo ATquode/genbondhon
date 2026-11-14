@@ -687,7 +687,18 @@ func translateProc(
         else:
           paramType.convertTypeToStdType(tupleNameSigTbl)
       for paramName in paramNames:
-        let trParam = &"{paramName}: {origParamType.replaceType}"
+        var trParam = &"{paramName}: {origParamType.replaceType}"
+        if origParamType.contains("|"):
+          let containerTypeInfo = origParamType.split("|")
+          case containerTypeInfo[0]
+          of "array":
+            let paramType = containerTypeInfo[1]
+            var trParamType = paramType.replaceType
+            if paramType == trParamType or trParamType == "String":
+              trParamType = "Array<$#>" % trParamType
+            else:
+              trParamType = "$#Array" % trParamType
+            trParam = &"""{paramName}: {trParamType}"""
         var callableParam = paramName
         if self.typeCategory(origParamType) == NamedTypeCategory.enumType:
           shouldWrap = true
