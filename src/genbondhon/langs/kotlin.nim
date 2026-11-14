@@ -40,6 +40,10 @@ func replaceTypeJNI(nimJNIType: string): string =
   ## Replaces Nim Compat Types to JNI Types & vice versa
   nimCompatAndJNITypeTbl.getOrDefault(nimJNIType, nimJNIType)
 
+func replaceTypeC(nimCType: string): string =
+  ## Replaces Nim Compat Types to C Types
+  nimCompatToCTypeTbl.getOrDefault(nimCType, nimCType)
+
 func convertTypeJNI(
     code: string,
     origType: string,
@@ -285,10 +289,10 @@ func translateProcToJNI(
     for (paramName, paramType) in arrayList:
       let jParamName = "c_" & paramName
       let getArrayCode =
-        &"""auto {jParamName} = env->Get{paramType.capitalizeAscii}ArrayElements({paramName}, nullptr);"""
+        &"""auto {jParamName} = env->Get{paramType.replaceTypeC.capitalizeAscii}ArrayElements({paramName}, nullptr);"""
       getArrays.add(getArrayCode)
       let releaseArrayCode =
-        &"""env->Release{paramType.capitalizeAscii}ArrayElements({paramName}, {jParamName}, JNI_ABORT);"""
+        &"""env->Release{paramType.replaceTypeC.capitalizeAscii}ArrayElements({paramName}, {jParamName}, JNI_ABORT);"""
       releaseArrays.add(releaseArrayCode)
     retBody = retBody
       .split("\n")
