@@ -37,6 +37,7 @@ import {
   translate3D,
   inverseQuaternion,
   swapBoundingBoxes,
+  calculateAverage,
 } from "./nomuna";
 
 noop();
@@ -108,3 +109,5 @@ let [q1, q2, q3, q4] = inverseQuaternion([1, -2, 2, 1]);
 console.log(`${q1}, ${q2}, ${q3}, ${q4}`);
 let [sr1, sr2, sr3, sr4, sr5] = swapBoundingBoxes([1, 2, 3, 4, "order"]);
 console.log(`${sr1}, ${sr2}, ${sr3}, ${sr4}, ${sr5}`);
+let u = calculateAverage([1.0, 2.0, 3.0, 4.0, 5.0]);
+console.log(`avg: ${u}`);
