@@ -79,7 +79,12 @@ func translateProc(
         else:
           paramType.convertTypeToStdType(tupleNameSigTbl)
       for paramName in paramNames:
-        let trParam = &"{paramName}: {origParamType.replaceType}"
+        var trParam = &"{paramName}: {origParamType.replaceType}"
+        if origParamType.contains("|"):
+          let containerTypeInfo = origParamType.split("|")
+          case containerTypeInfo[0]
+          of "array":
+            trParam = &"{paramName}: {containerTypeInfo[1].replaceType}[]"
         trParamList.add(trParam)
     if formalParamNode[0].kind != nkEmpty:
       retType = formalParamNode[0].ident.s
