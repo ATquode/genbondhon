@@ -120,6 +120,8 @@ func translateProcToJNI(
             let paramType = containerTypeInfo[1]
             arrayList.add((paramName, paramType))
             trParam = &"""{paramType.replaceTypeJNI & "Array"} {paramName}"""
+            let callableParam = "c_" & paramName
+            callableParamList.add(callableParam)
         trParamList.add(trParam)
         if trParamType == "jstring":
           jstringTbl[paramName] = "c_" & paramName
@@ -147,6 +149,8 @@ func translateProcToJNI(
           let callableTuple =
             &"""{createTupleFunc}<{memberTypes.mapIt(it.replaceTypeJNI).join(", ")}>({callableTupleParams})"""
           callableParamList.add(callableTuple)
+        elif callableParamList.len > 0 and callableParamList[^1] == "c_" & paramName:
+          continue
         else:
           let callableParam = paramName.convertTypeJNI(trParamType)
           callableParamList.add(callableParam)
@@ -164,95 +168,63 @@ func translateProcToJNI(
     trRetType = "cint" # Kotlin enum -> nim cint -> JNI jint
     if not wrFuncName.contains("Val"):
       wrFuncName = funcName.wrapperFuncName
-  # TODO: refactor so that the type getters, release calls and wrapping them around procCall and handling the return line
-  # can be done without splitting and finding return/procCall lines from retBody.
-  let procCallStmt = &"""{funcName}({callableParamList.join(", ")})"""
-  var retBody =
-    if origRetType == "void":
-      &"{procCallStmt};"
+  let procCallStmt =
+    if tupleWithStringList.len == 0:
+      &"""{funcName}({callableParamList.join(", ")})"""
     else:
-      &"return {procCallStmt.convertTypeJNI(trRetType, self.typeCategory(trRetType))};"
-  if jstringTbl.len > 0:
-    var getStrings, releaseStrings: seq[string]
-    for key, value in jstringTbl:
-      let getStrCode = &"const char* {value} = env->GetStringUTFChars({key}, nullptr);"
-      getStrings.add(getStrCode)
-      let releaseStrCode = &"env->ReleaseStringUTFChars({key}, {value});"
-      releaseStrings.add(releaseStrCode)
-    let procCallLine =
-      if origRetType == "void":
-        procCallStmt
-      else:
-        &"auto data = {procCallStmt}"
-    retBody =
-      &"""
-{getStrings.join("\n    ")}
-    {procCallLine};
-    {releaseStrings.join("\n    ")}"""
-
-    if origRetType != "void":
-      retBody =
-        &"""
-{retBody}
-    return {"data".convertTypeJNI(trRetType, self.typeCategory(trRetType))};"""
-  if jenumTbl.len > 0:
-    var getEnums: seq[string]
-    for key, value in jenumTbl:
-      let getEnumCode =
-        &"""auto {value[0]} = static_cast<{value[1]}>({key.convertTypeJNI("jint")});"""
-      getEnums.add(getEnumCode)
-    retBody =
-      &"""
-{getEnums.join("\n    ")}
-    {retBody}"""
-  if tupleWithStringList.len > 0:
-    let parts = retBody.split(procCallStmt)
-    let startLastLinePart = parts[0].split("\n")[^1]
-    let trimmed = startLastLinePart.strip(trailing = false)
-    let spaceCount = startLastLinePart.len - trimmed.len
-    let tupleCalls = callableParamList.filterIt(it.contains("createCppTuplePrimitive"))
-    var cppLines = ""
-    if tupleCalls.len == 1:
-      let tupleCall = tupleCalls[0]
-      cppLines = &"""{" ".repeat(spaceCount)}auto cpp_data = {tupleCall};"""
-    else:
-      cppLines = (0 ..< tupleCalls.len).toSeq
-        .zip(tupleCalls)
-        .mapIt(&"""{" ".repeat(spaceCount)}auto cpp_data{it[0]} = {it[1]};""")
-        .join("\n")
-    var tupleCount = 0
-    let updCallParamList = callableParamList
-      .mapIt(
+      let tupleCalls =
+        callableParamList.filterIt(it.contains("createCppTuplePrimitive"))
+      var tupleCallList: seq[string] = (0 ..< tupleCalls.len).toSeq.mapIt(
+        block:
+          let cppData =
+            if tupleCalls.len > 1:
+              &"cpp_data{$it}"
+            else:
+              "cpp_data"
+          let memberTypes = tupleWithStringList[it].split(",")
+          &"""std::tuple(
+            {(0..<memberTypes.len).toSeq.zip(memberTypes).mapIt(
+              block:
+                if it[1] == "cstring":
+                  "std::get<$#>($#).c_str()" % [$it[0], cppData]
+                else:
+                  "std::get<$#>($#)" % [$it[0], cppData]
+            ).join(",\n" & " ".repeat(12))}
+        )"""
+      )
+      let updCallParamList = callableParamList.mapIt(
         block:
           if it.contains("createCppTuplePrimitive"):
-            let cppData =
-              if tupleCalls.len > 1:
-                &"cpp_data{tupleCount}"
-              else:
-                "cpp_data"
-            let memberTypes = tupleWithStringList[tupleCount].split(",")
-            tupleCount += 1
-            "std::tuple(\n" & " ".repeat(spaceCount + 12) &
-              (0 ..< memberTypes.len).toSeq
-              .zip(memberTypes)
-              .mapIt(
-                block:
-                  if it[1] == "cstring":
-                    "std::get<$#>($#).c_str()" % [$it[0], cppData]
-                  else:
-                    "std::get<$#>($#)" % [$it[0], cppData]
-              )
-              .join(",\n" & " ".repeat(spaceCount + 12)) & "\n" & " ".repeat(8) & ")"
+            tupleCallList.pop()
           else:
             it
       )
-      .join(",")
-    let procCallPart =
-      &"""{cppLines}
-    {funcName}(
-        {updCallParamList}
+      &"""{funcName}(
+        {updCallParamList.join(", ")}
     )"""
-    retBody = parts[0] & procCallPart & parts[1]
+  var retLine = ""
+  var preCallLines, postCallLines: seq[string]
+  if jstringTbl.len > 0:
+    for key, value in jstringTbl:
+      let getStrCode = &"const char* {value} = env->GetStringUTFChars({key}, nullptr);"
+      preCallLines.add(getStrCode)
+      let releaseStrCode = &"env->ReleaseStringUTFChars({key}, {value});"
+      postCallLines.add(releaseStrCode)
+  if jenumTbl.len > 0:
+    for key, value in jenumTbl:
+      let getEnumCode =
+        &"""auto {value[0]} = static_cast<{value[1]}>({key.convertTypeJNI("jint")});"""
+      preCallLines.add(getEnumCode)
+  if tupleWithStringList.len > 0:
+    let tupleCalls = callableParamList.filterIt(it.contains("createCppTuplePrimitive"))
+    if tupleCalls.len == 1:
+      let tupleCall = tupleCalls[0]
+      let cppLine = &"auto cpp_data = {tupleCall};"
+      preCallLines.add(cppLine)
+    else:
+      for i, tupleCall in tupleCalls:
+        let cppLine = &"auto cpp_data{i} = {tupleCall};"
+        preCallLines.add(cppLine)
   if tupleNameSigTbl.contains(retType):
     let memberTypes = tupleNameSigTbl[retType].split(",")
     let memberLen = memberTypes.len
@@ -268,56 +240,35 @@ func translateProcToJNI(
     let q1 = "\""
     if memberLen > 3:
       retTupleParams = &"""{retTupleParams}, "Generic{memberLen}Tuple{q1}"""
-
-    retBody = retBody
-      .split("\n")
-      .mapIt(
-        block:
-          if it.contains(funcName) and not it.contains("auto data ="):
-            let trimmedStart = it.strip(trailing = false)
-            let spaceCount = it.len - trimmedStart.len
-            &"""{" ".repeat(spaceCount)}auto data = {trimmedStart.replace("return ", "")}"""
-          else:
-            it.replace("return ", "")
-      )
-      .join("\n")
-    retBody =
-      &"""{retBody}
-    return {createTupleFunc}({retTupleParams});"""
+    retLine = &"return {createTupleFunc}({retTupleParams});"
   if arrayList.len > 0:
-    var getArrays, releaseArrays: seq[string]
     for (paramName, paramType) in arrayList:
       let jParamName = "c_" & paramName
       let getArrayCode =
         &"""auto {jParamName} = env->Get{paramType.replaceTypeC.capitalizeAscii}ArrayElements({paramName}, nullptr);"""
-      getArrays.add(getArrayCode)
+      preCallLines.add(getArrayCode)
       let releaseArrayCode =
         &"""env->Release{paramType.replaceTypeC.capitalizeAscii}ArrayElements({paramName}, {jParamName}, JNI_ABORT);"""
-      releaseArrays.add(releaseArrayCode)
-    retBody = retBody
-      .split("\n")
-      .mapIt(
-        block:
-          if it.contains(funcName):
-            let procCallLine = it.multiReplace(@arrayList.mapIt((it[0], "c_" & it[0])))
-            if not it.contains("auto data =") and it.contains("return "):
-              let trimmedStart = procCallLine.strip(trailing = false)
-              let spaceCount = procCallLine.len - trimmedStart.len
-              &"""{" ".repeat(spaceCount)}auto data = {trimmedStart.replace("return ", "")}"""
-            else:
-              procCallLine
-          else:
-            it
-      )
-      .join("\n")
-    retBody =
-      &"""{getArrays.join("\n    ")}
-    {retBody}
-    {releaseArrays.join("\n    ")}"""
-    if origRetType != "void":
-      retBody =
-        &"""{retBody}
-    return data;"""
+      postCallLines.add(releaseArrayCode)
+
+  var procCallLine = &"{procCallStmt};"
+  if origRetType != "void":
+    if retLine == "":
+      if postCallLines.len > 0:
+        procCallLine = &"auto data = {procCallStmt};"
+        retLine =
+          &"""return {"data".convertTypeJNI(trRetType, self.typeCategory(trRetType))};"""
+      else:
+        procCallLine = ""
+        retLine =
+          &"return {procCallStmt.convertTypeJNI(trRetType, self.typeCategory(trRetType))};"
+    else:
+      procCallLine = &"auto data = {procCallStmt};"
+  let retBody = [
+      preCallLines.join("\n    "), procCallLine, postCallLines.join("\n    "), retLine
+    ]
+    .filterIt(it != "")
+    .join("\n    ")
 
   result =
     &"""
