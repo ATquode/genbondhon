@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: MIT
 
-import std/strutils
+import std/[strformat, strutils]
 
 type
   Direction* {.pure.} = enum
@@ -192,6 +192,16 @@ func calculateAverage*(scores: array[5, float]): float =
     sum += score
 
   return sum / scores.len.float
+
+proc filterPrintEmails*(rawEmails: array[3, string]) =
+  for email in rawEmails:
+    let cleaned = email.strip().toLowerAscii()
+
+    # Basic validation check
+    if cleaned.len > 0 and "@" in cleaned and "." in cleaned.split("@")[1]:
+      echo fmt"Valid email: '{cleaned}'"
+    else:
+      echo fmt"[Warning] Skipping invalid email: '{email}'"
 
 #[
 

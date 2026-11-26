@@ -39,7 +39,11 @@ Request access result: 0
 1, 2, 1
 1.000000, 2.000000, -2.000000, -1.000000
 3, 4, 1, 2, order (swapped)
-avg: 3.000000'''
+avg: 3.000000
+Valid email: 'admin@example.com'
+[Warning] Skipping invalid email: 'invalid-email'
+Valid email: 'support@company.org'
+'''
 """
 #!fmt: on
 
