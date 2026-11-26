@@ -27,6 +27,9 @@ No Operation
 Opposite of NORTH: expected 2, got 2
 Request access result: 0
 Status code: 401
+Valid email: 'admin@example.com'
+Valid email: 'support@company.org'
+[Warning] Skipping invalid email: 'invalid-email'
 a
 a
 admin has permission value: 0x02

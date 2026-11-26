@@ -100,6 +100,7 @@ proc translateProc(node: PNode): string =
     newSeq[string]()
   var hasFlagEnum = false
   var needJsFuncCall = false
+  var stringArrays: Table[string, (string, string)] # nimArryName: (paramName, arrayLen)
   for i in 1 ..< formalParamNode.safeLen:
     var paramIsFlagEnum = false
     let paramNames = formalParamNode[i].paramNames
@@ -145,7 +146,12 @@ proc translateProc(node: PNode): string =
                 [containerTypeInfo[0], containerTypeInfo[2], containerTypeInfo[1]]
             else:
               "$#[$#]" % [containerTypeInfo[0], containerTypeInfo[1]]
-          &"""cast[{containerTypeNim}]({paramName})"""
+          if containerTypeInfo[0] == "array" and containerTypeInfo[1] == "string":
+            let nimArrayName = paramName & "NimArray"
+            stringArrays[nimArrayName] = (paramName, containerTypeInfo[2])
+            &"""{nimArrayName}"""
+          else:
+            &"""cast[{containerTypeNim}]({paramName})"""
         else:
           &"{paramName.convertType(paramType.replaceType, ConvertDirection.fromC, flagEnums.contains(paramType))}"
       if paramIsFlagEnum:
@@ -275,6 +281,20 @@ proc translateProc(node: PNode): string =
   else:
     {retBody}"""
       )
+
+  if stringArrays.len > 0:
+    var arrays: seq[string]
+    for nimArray, arrayInfo in stringArrays:
+      let (paramName, arrayLen) = arrayInfo
+      let arrayLoop =
+        &"""var {nimArray}: array[{arrayLen}, string]
+  for i in 0 ..< {arrayLen}:
+    {nimArray}[i] = {(paramName & "[i]").convertType("cstring", ConvertDirection.fromC, false)}"""
+      arrays.add(arrayLoop)
+    retBody =
+      &"""{arrays.join("\n")}
+  {retBody}"""
+
   if hasFlagEnum:
     var flagLines: seq[string]
     for flag in flagNameListJs:
