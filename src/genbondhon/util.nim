@@ -106,6 +106,8 @@ func revertParamTypeToNimNativeType*(
 ): string =
   if paramType == "ConstCString":
     result = "cstring"
+  elif paramType.startsWith("array|ConstCString"):
+    result = paramType.replace("ConstCString", "cstring")
   elif paramType.endsWith("WrapEnum"):
     var vParamType = paramType
     vParamType.removeSuffix("WrapEnum")

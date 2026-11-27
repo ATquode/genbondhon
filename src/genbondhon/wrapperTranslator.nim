@@ -66,6 +66,8 @@ func convertProcParamTypeForCppCompilation(
 ): string =
   if paramType == "cstring":
     result = "ConstCString"
+  elif paramType.startsWith("array") and paramType.endsWith("cstring]"):
+    result = paramType.replace("cstring", "ConstCString")
   elif namedTypeTbl.getOrDefault(paramType, NamedTypeCategory.noneType) ==
       NamedTypeCategory.enumType:
     result = paramType & "WrapEnum"
