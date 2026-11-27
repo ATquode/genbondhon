@@ -86,5 +86,7 @@ int main() {
     double q[5] = {1.0, 2.0, 3.0, 4.0, 5.0};
     double r = calculateAverage(q);
     cout << "avg: " << r << endl;
+    const char *strArr[] = {"  Admin@Example.com ", "invalid-email", "support@company.org"};
+    filterPrintEmails(strArr);
     return 0;
 }
