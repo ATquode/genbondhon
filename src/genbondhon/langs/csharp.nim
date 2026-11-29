@@ -133,8 +133,11 @@ func translateProc(
             let containerTypeInfo = origParamType.split("|")
             case containerTypeInfo[0]
             of "array":
-              &"[MarshalAs(UnmanagedType.LPArray, SizeConst={containerTypeInfo[2]})] {containerTypeInfo[1].replaceType}[] {paramName}"
-              # TODO: String: void New2([MarshalAs(UnmanagedType.LPArray, ArraySubType=UnmanagedType.LPWStr, SizeConst=10)] String[] ar);
+              if containerTypeInfo[1] == "cstring":
+                # Unicode not supported: ArraySubType does not support LPUTF8Str
+                &"[MarshalAs(UnmanagedType.LPArray, ArraySubType = UnmanagedType.LPStr, SizeConst={containerTypeInfo[2]})] {containerTypeInfo[1].replaceType}[] {paramName}"
+              else:
+                &"[MarshalAs(UnmanagedType.LPArray, SizeConst={containerTypeInfo[2]})] {containerTypeInfo[1].replaceType}[] {paramName}"
             else:
               &"{origParamType.replaceType} {paramName}"
           else:

@@ -72,3 +72,5 @@ Console.WriteLine($"{swappedRects.Item1}, {swappedRects.Item2}, {swappedRects.It
 double[] n = {1.0, 2.0, 3.0, 4.0, 5.0};
 var o = Nomuna.CalculateAverage(n);
 Console.WriteLine($"avg: {o}");
+string[] strArray = ["  Admin@Example.com ", "invalid-email", "support@company.org"];
+Nomuna.FilterPrintEmails(strArray);
