@@ -78,5 +78,7 @@ class ContentViewHandler: ObservableObject {
         print(a)
         let (b, c) = divMod(a: 10, b: 3)
         print("\(b), \(c)")
+        let strArr: [3 of String] = ["  Admin@Example.com ", "invalid-email", "support@company.org"]
+        filterPrintEmails(rawEmails: strArr)
     }
 }

@@ -76,3 +76,5 @@ print("\(swappedRects.0), \(swappedRects.1), \(swappedRects.2), \(swappedRects.3
 let n: [5 of Double] = [1.0, 2.0, 3.0, 4.0, 5.0]
 let o = calculateAverage(scores: n)
 print("avg: \(o)")
+let strArr: [3 of String] = ["  Admin@Example.com ", "invalid-email", "support@company.org"]
+filterPrintEmails(rawEmails: strArr)

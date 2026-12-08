@@ -15,6 +15,7 @@ type SwiftLangGen = ref object of BaseLangGen
   moduleMapName: Path
   # [funcname, paramList], to add const in C Header
   addConstList: OrderedTable[string, seq[string]]
+  containsStrArray: bool
 
 proc newSwiftLangGen*(bindingDir: Path): SwiftLangGen =
   ## `SwiftLangGen` constructor
@@ -115,7 +116,7 @@ proc translateProc(
   var retType = ""
   var trParamList, callableParamList: seq[string]
   var stringMemberTuples: seq[(string, int)] # (paramName, memberIndex)
-  var arrayList: seq[string]
+  var arrayTbl: Table[string, string] # paramName: arrayType
   if paramNode.isSome:
     let formalParamNode = paramNode.get()
     for i in 1 ..< formalParamNode.safeLen:
@@ -133,7 +134,9 @@ proc translateProc(
           let containerTypeInfo = origParamType.split("|")
           case containerTypeInfo[0]
           of "array":
-            arrayList.add(paramName)
+            if containerTypeInfo[1] == "cstring":
+              self.containsStrArray = true
+            arrayTbl[paramName] = containerTypeInfo[1]
             trParam =
               &"{paramName}: [{containerTypeInfo[2]} of {containerTypeInfo[1].replaceType}]"
         trParamList.add(trParam)
@@ -151,8 +154,12 @@ proc translateProc(
                 if x[1] == "cstring": paramNameCopy & $(x[0]-1) & "CStr" else: paramNameCopy & "." & $(x[0]-1)
               ).convertType(x[1].replaceType, ConvertDirection.toC, self.cModuleName, self.typeCategory(x[1]))]
             ).join(", ")})"""
-        elif arrayList.contains(paramName):
-          callableParam = paramName & "Array"
+        elif arrayTbl.contains(paramName):
+          callableParam =
+            if arrayTbl[paramName] == "cstring":
+              paramName & "Buffer"
+            else:
+              paramName & "Array"
         else:
           callableParam = paramName.convertType(
             origParamType.replaceType,
@@ -217,16 +224,25 @@ proc translateProc(
     }}"""
   if stringMemberTuples.len > 0 and retType != "":
     retBody = &"return {retBody}"
-  if arrayList.len > 0:
-    self.addConstList[funcName] = arrayList
-    var arrayConvLines: seq[string]
-    for arrayName in arrayList:
-      let convLine =
-        &"let {arrayName}Array = (0..<{arrayName}.count).map {{ {arrayName}[$0] }}"
-      arrayConvLines.add(convLine)
-    retBody =
-      &"""{arrayConvLines.join("\n    ")}
+  if arrayTbl.len > 0:
+    self.addConstList[funcName] = arrayTbl.keys.toSeq
+    var arrayConvLines, strArrParams: seq[string]
+    for arrayName, arrayType in arrayTbl.pairs:
+      if arrayType == "cstring":
+        strArrParams.add(arrayName)
+      else:
+        let convLine =
+          &"let {arrayName}Array = (0..<{arrayName}.count).map {{ {arrayName}[$0] }}"
+        arrayConvLines.add(convLine)
+    if arrayConvLines.len > 0:
+      retBody =
+        &"""{arrayConvLines.join("\n    ")}
     {retBody}"""
+    for strArrName in strArrParams:
+      retBody =
+        &"""withCStrArray({strArrName}.span) {{ {strArrName}Buffer in
+        {retBody.split("\n").join("\n    ")}
+    }}"""
   let trResult =
     &"""
 func {funcName}({trParamList.join(", ")}){retTypePart} {{
@@ -269,6 +285,59 @@ method convertEnumToEnumFlag(self: SwiftLangGen, enumBody: string): string =
 }}
 """
 
+func addStringArrayHelper(
+    apis: OrderedTable[string, string]
+): OrderedTable[string, string] =
+  let strArrayHelper =
+    &"""
+func withCStrArray<Result>(
+    _ strings: Span<String>, 
+    _ body: (UnsafePointer<UnsafePointer<CChar>?>?
+    ) throws -> Result) rethrows -> Result {{
+
+    var totalBytes = 0
+    for i in strings.indices {{
+        totalBytes += strings[i].utf8.count + 1
+    }}
+    
+    var buffer = ContiguousArray<CChar>()
+    buffer.reserveCapacity(totalBytes)
+    
+    var offsets = ContiguousArray<Int>()
+    offsets.reserveCapacity(strings.count)
+    
+    for i in strings.indices {{
+        offsets.append(buffer.count)
+        for byte in strings[i].utf8 {{
+            buffer.append(CChar(bitPattern: byte))
+        }}
+        buffer.append(0) // Null terminator
+    }}
+    
+    return try buffer.span.withUnsafeBufferPointer {{ charBuffer in
+        var strPtrs = ContiguousArray<UnsafePointer<CChar>?>()
+        strPtrs.reserveCapacity(offsets.count)
+        
+        if let basePtr = charBuffer.baseAddress {{
+            for offset in offsets {{
+                strPtrs.append(basePtr.advanced(by: offset))
+            }}
+        }}
+        
+        return try strPtrs.span.withUnsafeBufferPointer {{ ptrBuffer in
+            try body(ptrBuffer.baseAddress)
+        }}
+    }}
+}}"""
+  var pairSeq = apis.pairs.toSeq()
+  var nimMainIndex = 0
+  for i, pair in pairSeq:
+    if pair[0] == "NimMain":
+      nimMainIndex = i
+      break
+  pairSeq.insert(("strArrayHelper", strArrayHelper), nimMainIndex)
+  return pairSeq.toOrderedTable()
+
 proc generateSwiftWrapperContent(
     self: SwiftLangGen, bindingAST: seq[PNode], modName: string
 ): string =
@@ -279,6 +348,9 @@ proc generateSwiftWrapperContent(
     )
     swiftApis[apiId] = trApi
   swiftApis = self.handleEnumFlags(swiftApis)
+  if self.containsStrArray:
+    swiftApis = swiftApis.addStringArrayHelper()
+
   swiftApis = collect(initOrderedTable):
     for k, v in swiftApis.pairs:
       if v != "":
@@ -312,7 +384,11 @@ proc modifyCHeader(self: SwiftLangGen) =
     var paramConstIndex = 0
     for index, paramSign in params:
       if paramSign.contains(paramList[paramConstIndex]):
-        modifiedParams[index] = "const " & paramSign
+        if paramSign.startsWith("const char*"):
+          modifiedParams[index] =
+            "const char* const " & paramSign.substr("const char* ".len)
+        else:
+          modifiedParams[index] = "const " & paramSign
         paramConstIndex.inc
         if paramConstIndex == paramList.len:
           break
@@ -444,5 +520,6 @@ method generateBinding*(self: SwiftLangGen, bindingAST: seq[PNode]) =
   self.copyCHeader()
   self.generateModuleMap()
   self.generateSwiftWrapper(bindingAST)
-  self.modifyCHeader()
+  if self.addConstList.len > 0:
+    self.modifyCHeader()
   self.generateReadMe()

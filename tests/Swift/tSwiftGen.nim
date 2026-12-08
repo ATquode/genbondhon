@@ -39,7 +39,11 @@ Request access result: false
 1, 2, 1
 1.0, 2.0, -2.0, -1.0
 3, 4, 1, 2, order (swapped)
-avg: 3.0'''
+avg: 3.0
+Valid email: 'admin@example.com'
+[Warning] Skipping invalid email: 'invalid-email'
+Valid email: 'support@company.org'
+'''
   disabled: windows
   disabled: linux
 """
