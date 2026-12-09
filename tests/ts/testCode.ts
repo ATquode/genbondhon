@@ -38,6 +38,7 @@ import {
   inverseQuaternion,
   swapBoundingBoxes,
   calculateAverage,
+  filterPrintEmails,
 } from "./nomuna";
 
 noop();
@@ -111,3 +112,5 @@ let [sr1, sr2, sr3, sr4, sr5] = swapBoundingBoxes([1, 2, 3, 4, "order"]);
 console.log(`${sr1}, ${sr2}, ${sr3}, ${sr4}, ${sr5}`);
 let u = calculateAverage([1.0, 2.0, 3.0, 4.0, 5.0]);
 console.log(`avg: ${u}`);
+let strArr = ["  Admin@Example.com ", "invalid-email", "support@company.org"];
+filterPrintEmails(strArr);
