@@ -23,6 +23,7 @@ type KotlinLangGen = ref object of BaseLangGen
   enumValueTypes: Table[string, string]
   importForFlagEnums: bool
   genericTupleMarks: array[1 .. 26, bool] # limit generic params count to 26
+  containsStrArray: bool
 
 proc newKotlinLangGen*(bindingDir: Path, jvmPkgName: string): KotlinLangGen =
   ## `KotlinLangGen` constructor
@@ -94,6 +95,7 @@ func translateProcToJNI(
   var jenumTbl: Table[string, (string, string)]
   var tupleWithStringList: seq[string]
   var arrayList: seq[(string, string)]
+  var strArrTbl: Table[string, string] # paramName: size
   if paramNode.isSome:
     let formalParamNode = paramNode.get()
     for i in 1 ..< formalParamNode.safeLen:
@@ -119,8 +121,16 @@ func translateProcToJNI(
           of "array":
             let paramType = containerTypeInfo[1]
             arrayList.add((paramName, paramType))
-            trParam = &"""{paramType.replaceTypeJNI & "Array"} {paramName}"""
-            let callableParam = "c_" & paramName
+            if paramType == "cstring":
+              trParamType = "jobjectArray"
+              self.containsStrArray = true
+              strArrTbl[paramName] = containerTypeInfo[2]
+            else:
+              trParamType = paramType.replaceTypeJNI & "Array"
+            trParam = &"{trParamType} {paramName}"
+            var callableParam = "c_" & paramName
+            if paramType == "cstring":
+              callableParam = callableParam & ".data"
             callableParamList.add(callableParam)
         trParamList.add(trParam)
         if trParamType == "jstring":
@@ -149,7 +159,8 @@ func translateProcToJNI(
           let callableTuple =
             &"""{createTupleFunc}<{memberTypes.mapIt(it.replaceTypeJNI).join(", ")}>({callableTupleParams})"""
           callableParamList.add(callableTuple)
-        elif callableParamList.len > 0 and callableParamList[^1] == "c_" & paramName:
+        elif callableParamList.len > 0 and
+            callableParamList[^1].startsWith("c_" & paramName):
           continue
         else:
           let callableParam = paramName.convertTypeJNI(trParamType)
@@ -245,11 +256,15 @@ func translateProcToJNI(
     for (paramName, paramType) in arrayList:
       let jParamName = "c_" & paramName
       let getArrayCode =
-        &"""auto {jParamName} = env->Get{paramType.replaceTypeC.capitalizeAscii}ArrayElements({paramName}, nullptr);"""
+        if paramType == "cstring":
+          &"JniStringArray<{strArrTbl[paramName]}> {jParamName}(env, {paramName});"
+        else:
+          &"""auto {jParamName} = env->Get{paramType.replaceTypeC.capitalizeAscii}ArrayElements({paramName}, nullptr);"""
       preCallLines.add(getArrayCode)
-      let releaseArrayCode =
-        &"""env->Release{paramType.replaceTypeC.capitalizeAscii}ArrayElements({paramName}, {jParamName}, JNI_ABORT);"""
-      postCallLines.add(releaseArrayCode)
+      if paramType != "cstring":
+        let releaseArrayCode =
+          &"""env->Release{paramType.replaceTypeC.capitalizeAscii}ArrayElements({paramName}, {jParamName}, JNI_ABORT);"""
+        postCallLines.add(releaseArrayCode)
 
   var procCallLine = &"{procCallStmt};"
   if origRetType != "void":
@@ -325,7 +340,7 @@ proc generateJNIWrapperContent(
 }};"""
     else:
       ""
-  let templatePart =
+  let cppPairTupleTemplatePart =
     if useCppPairTuple:
       &"""template<typename JniT>
 struct JniToCpp {{ using type = JniT; }};
@@ -486,6 +501,44 @@ std::tuple<to_cpp_t<Ts>...> createCppTuplePrimitive(JNIEnv *env, jobject t, cons
 }}"""
     else:
       ""
+  let stringArrayTemplatePart =
+    if self.containsStrArray:
+      &"""template <jsize N>
+struct JniStringArray {{
+    JNIEnv* env;
+    const char* data[N] = {{}};
+    jstring jStrings[N] = {{}};
+    
+    JniStringArray(JNIEnv* env, jobjectArray array): env(env) {{
+        if (array == nullptr) return;
+
+        for (jsize i = 0; i < N; i++) {{
+            jStrings[i] = static_cast<jstring>(env->GetObjectArrayElement(array, i));
+            if (jStrings[i] != nullptr) {{
+                data[i] = env->GetStringUTFChars(jStrings[i], nullptr);
+            }}
+        }}
+    }}
+
+    ~JniStringArray() {{
+        for (jsize i = 0; i < N; i++) {{
+            if (jStrings[i] != nullptr) {{
+                if (data[i] != nullptr) {{
+                    env->ReleaseStringUTFChars(jStrings[i], data[i]);
+                }}
+                env->DeleteLocalRef(jStrings[i]);
+            }}
+        }}
+    }}
+
+    JniStringArray(const JniStringArray&) = delete;
+    JniStringArray& operator=(const JniStringArray&) = delete;
+}};"""
+    else:
+      ""
+
+  let templatePart =
+    [cppPairTupleTemplatePart, stringArrayTemplatePart].filterIt(it != "").join("\n\n")
 
   let topPart = [includePart, constPart, templatePart].filterIt(it != "").join("\n\n")
 

@@ -65,6 +65,11 @@ class MainViewModel : ViewModel() {
             "${swappedRects.first}, ${swappedRects.second}, ${swappedRects.third}, " +
                 "${swappedRects.item4}, ${swappedRects.item5}",
         )
+        val m = doubleArrayOf(1.0, 2.0, 3.0, 4.0, 5.0)
+        val n = nomuna.calculateAverage(m)
+        Log.d("nomuna", "avg: $n")
+        val strArr = arrayOf("  Admin@Example.com ", "invalid-email", "support@company.org")
+        nomuna.filterPrintEmails(strArr)
     }
 
     val retCardUiState =
