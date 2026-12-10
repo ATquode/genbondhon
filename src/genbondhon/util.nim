@@ -59,14 +59,19 @@ func containerParamType(node: PNode): string =
     memberType = node[2].ident.s
   result = "$#|$#|$#" % [containerType, memberType, size]
 
-func paramType*(node: PNode): string =
-  ## get paramType from `procParamNode`
-  ## Note: node needs to be formal param node type
-  let formalParamTypeNode = node[node.len - 2]
-  if formalParamTypeNode.kind == nkBracketExpr:
-    result = formalParamTypeNode.containerParamType
+func getParamType(node: PNode): string =
+  ## get paramType from `nkBracketExpr` or `nkIdent` node
+  if node.kind == nkBracketExpr:
+    result = node.containerParamType
   else:
-    result = formalParamTypeNode.ident.s
+    result = node.ident.s
+
+func paramType*(node: PNode): string =
+  ## get paramType from node
+  if node.kind == nkIdentDefs:
+    result = getParamType(node[node.len - 2])
+  else:
+    result = getParamType(node)
 
 func returnTypeContainsType(retTypeNode: PNode, reqType: string): bool =
   if retTypeNode.kind != nkEmpty and retTypeNode.ident.s == reqType: true else: false
