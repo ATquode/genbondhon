@@ -169,7 +169,7 @@ proc translateProc(
           )
         callableParamList.add(callableParam)
     if formalParamNode[0].kind != nkEmpty:
-      retType = formalParamNode[0].ident.s
+      retType = formalParamNode[0].paramType
   let origRetType =
     if hasFlagEnum:
       checkRestoreFlagEnumType(retTypeLookupKey, retType, flagLookupTbl[funcName])

@@ -166,7 +166,7 @@ func translateProcToJNI(
           let callableParam = paramName.convertTypeJNI(trParamType)
           callableParamList.add(callableParam)
     if formalParamNode[0].kind != nkEmpty:
-      retType = formalParamNode[0].ident.s
+      retType = formalParamNode[0].paramType
   let origRetType =
     if hasFlagEnum:
       checkRestoreFlagEnumType(retTypeLookupKey, retType, flagLookupTbl[funcName])
@@ -725,7 +725,7 @@ func translateProc(
         trParamList.add(trParam)
         callableParamList.add(callableParam)
     if formalParamNode[0].kind != nkEmpty:
-      retType = formalParamNode[0].ident.s
+      retType = formalParamNode[0].paramType
   let origRetType =
     if hasFlagEnum:
       checkRestoreFlagEnumType(retTypeLookupKey, retType, flagLookupTbl[funcName])

@@ -87,7 +87,7 @@ func translateProc(
             trParam = &"{paramName}: {containerTypeInfo[1].replaceType}[]"
         trParamList.add(trParam)
     if formalParamNode[0].kind != nkEmpty:
-      retType = formalParamNode[0].ident.s
+      retType = formalParamNode[0].paramType
   let origRetType =
     if hasFlagEnum:
       checkRestoreFlagEnumType(retTypeLookupKey, retType, flagLookupTbl[funcName])

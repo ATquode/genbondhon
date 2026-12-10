@@ -189,13 +189,22 @@ proc translateProc(node: PNode): string =
     of nkTupleConstr:
       formalParamNode[0].getRegAnonymousTupleType()
     else:
-      formalParamNode[0].ident.s
+      formalParamNode[0].paramType
   if origRetType == "string" or (
     anonymousTuplesNameToSig.contains(origRetType) and
     anonymousTuplesNameToSig[origRetType].contains("cstring")
   ):
     containsStringRet = true
-  var retType = origRetType
+  var retType =
+    if origRetType.contains("|"):
+      let containerTypeInfo = origRetType.split("|")
+      case containerTypeInfo[0]
+      of "array":
+        &"array[{containerTypeInfo[2]}, {containerTypeInfo[1].replaceType}]"
+      else:
+        origRetType
+    else:
+      origRetType
   if flagEnums.contains(origRetType):
     hasFlagEnum = true
     retType = "int"
@@ -258,6 +267,24 @@ proc translateProc(node: PNode): string =
 
   else:
     return {origRetType}({valNames.zip(tupleMemberTypes).map(x => "$#: $#" % [x[0], x[0].convertType(x[1].replaceType, ConvertDirection.toC, flagEnums.contains(x[1]))]).join(", ")})"""
+    elif origRetType.contains("|"):
+      let containerTypeInfo = origRetType.split("|")
+      case containerTypeInfo[0]
+      of "array":
+        let procCallCapture =
+          if needJsFuncCall:
+            &"""var retArr: array[{containerTypeInfo[2]}, {containerTypeInfo[1]}]
+  when defined(js):
+    retArr = {procCallJs}
+  else:
+    retArr = {procCallNormal}"""
+          else:
+            &"""let retArr = {procCallNormal}"""
+        &"""{procCallCapture}
+  for i in 0 ..< {containerTypeInfo[2]}:
+    result[i] = {"retArr[i]".convertType(containerTypeInfo[1], ConvertDirection.toC)}"""
+      else:
+        &"""return {procCallNormal.convertType(origRetType, ConvertDirection.toC, flagEnums.contains(origRetType))}"""
     else:
       let normalRet =
         &"return {procCallNormal.convertType(origRetType, ConvertDirection.toC, flagEnums.contains(origRetType))}"
@@ -296,7 +323,8 @@ proc translateProc(node: PNode): string =
     retBody =
       &"""{arrays.join("\n")}
   {retBody}"""
-
+  # TODO: Refactor flagLines for js to work with other js handling codes (tuple params, along with
+  # other return types, e.g. tuple param, flag param, return array)
   if hasFlagEnum:
     var flagLines: seq[string]
     for flag in flagNameListJs:
