@@ -203,6 +203,14 @@ proc filterPrintEmails*(rawEmails: array[3, string]) =
     else:
       echo fmt"[Warning] Skipping invalid email: '{email}'"
 
+func hexToRgb*(hex: string): array[3, int] =
+  let cleanHex = hex[1 ..^ 1]
+  try:
+    for i in 0 ..< 3:
+      result[i] = parseHexInt(cleanHex[i * 2 .. i * 2 + 1])
+  except ValueError:
+    discard
+
 #[
 
 {

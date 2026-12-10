@@ -178,7 +178,7 @@ func translateProc(
         trParamList[i] = nonMarshalPart
         wrParamList[i] = &"{marshalPart} {nonMarshalPart}"
     if formalParamNode[0].kind != nkEmpty:
-      retType = formalParamNode[0].ident.s
+      retType = formalParamNode[0].paramType
   let origRetType =
     if hasFlagEnum:
       checkRestoreFlagEnumType(retTypeLookupKey, retType, flagLookupTbl[funcName])

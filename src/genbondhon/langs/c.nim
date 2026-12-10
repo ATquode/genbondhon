@@ -93,7 +93,7 @@ func translateProc(
             &"{origParamType.replaceType} {paramName}"
         trParamList.add(trParam)
     if formalParamNode[0].kind != nkEmpty:
-      retType = formalParamNode[0].ident.s
+      retType = formalParamNode[0].paramType
   retType = self.convertTypeToStdType(retType)
   let origRetType =
     if hasFlagEnum:
