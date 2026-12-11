@@ -97,5 +97,7 @@ int main() {
     printf("avg: %lf\n", n);
     const char *strArr[] = {"  Admin@Example.com ", "invalid-email", "support@company.org"};
     filterPrintEmails(strArr);
+    Int3Array colors = hexToRgb("#FF5733");
+    printf("rgb: %d, %d, %d\n", colors.values[0], colors.values[1], colors.values[2]);
     return 0;
 }

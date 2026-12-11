@@ -28,11 +28,11 @@ let (wrappedApis, wrappableAST, unwrappableAST) =
 let wrappedFile =
   wrappedApis.generateWrapperFile(wrappedFileName, wrappableAST, unwrappableAST)
 let bindingApis = wrappedFile.parsePublicAPIs()
-check bindingApis.len == publicApiCount + 5 - unwrappableAST.len
-  # public APIs + NimMain() + anonymous tuples (4) - Unwrappable APIs
+check bindingApis.len == publicApiCount + 6 - unwrappableAST.len
+  # public APIs + NimMain() + anonymous tuples (4) + return arrays (1) - Unwrappable APIs
 
 var expectedWrapperProcs =
-  @["Int2Tuple", "Double4Tuple", "Int3Tuple", "Int4StringTuple", "NimMain"]
+  @["Int2Tuple", "Double4Tuple", "Int3Tuple", "Int4StringTuple", "Int3Array", "NimMain"]
 expectedWrapperProcs.add(
   expectedPublicNames.toOpenArray(5, expectedPublicNames.len - 1)
     # Drop Unwrappable APIs from `expectedPublicNames` - Direction, GameState etc.

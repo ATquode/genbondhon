@@ -140,6 +140,15 @@ method convertEnumToEnumFlag(self: CLangGen, enumBody: string): string =
 func containsBool(apis: seq[PNode]): bool =
   apis.containsType("bool")
 
+func translateReturnArrayType(
+    retType: string, arrayType: string, size: string
+): (string, string) =
+  let arrayDef =
+    &"""typedef struct {{
+    {arrayType.replaceType} values[{size}];
+}} {retType};"""
+  result = (retType, arrayDef)
+
 proc generateCHeaderContent(
     self: CLangGen, headerName: string, bindingAST: seq[PNode]
 ): string =
@@ -157,6 +166,10 @@ proc generateCHeaderContent(
     let (apiId, trApi) = self.translateApi(api, flagEnumRevrsLookupTbl, namedTypes)
     if apiId == "NimMain":
       anonymousTuples = self.anonymousTupleSeq
+      for retType, (arrayType, size) in returnArrayTbl:
+        let (apiId, trApi) = translateReturnArrayType(retType, arrayType, size)
+        cApis[apiId] = trApi
+        returnArrays.add(trApi)
     cApis[apiId] = trApi
   cApis = self.handleEnumFlags(cApis)
   cApis = collect(initOrderedTable):

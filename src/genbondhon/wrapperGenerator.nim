@@ -221,6 +221,15 @@ proc getCppDefs(
     {anonymousTupleTbl.values.toSeq.join("\n    ")}"""
     result.add("\n" & anonTupleJsPart)
 
+func getCommonDefs(retArrTbl: Table[string, (string, string)]): string =
+  var arrays: seq[string]
+  for retType, (arrayType, size) in retArrTbl:
+    let arrayDef =
+      &"""type {retType}* {{.importc, header: "helper_types.h".}} = object
+  values*: array[{size}, {arrayType}]"""
+    arrays.add(arrayDef)
+  return arrays.join("\n\n")
+
 func wrapImportStdLibs(libs: seq[string]): string =
   if libs.len == 0:
     return ""
@@ -298,6 +307,7 @@ else:
 
   let (jsTupleTbl, tupleTbl) = handleAnonymousTuples(anonymousTuplesNameToSig)
   let cppDefs = getCppDefs(unwrappableAST, jsTupleTbl, tupleTbl)
+  let commonDefs = getCommonDefs(returnArrayTbl)
 
   # extern "C" is hardcoded for NimMain for cpp dynamic lib compilation, so workaround applied.
   let nimMainStr =
@@ -306,7 +316,9 @@ else:
 else:
   proc NimMain*() {{.ffiexport, importc.}}"""
 
-  let startingParts = [importSection, helperPragma, vccCondImport, cppDefs, nimMainStr]
+  let startingParts = [
+      importSection, helperPragma, vccCondImport, cppDefs, commonDefs, nimMainStr
+    ]
     .filterIt(it != "")
     .join("\n\n")
 

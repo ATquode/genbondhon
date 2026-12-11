@@ -20,3 +20,4 @@ var flagEnumRevrsLookupTbl*: Table[string, Table[string, string]]
 var anonymousTuplesSigToName*: Table[string, string]
 var anonymousTuplesNameToSig*: Table[string, string]
 var anonymousTuplesCSig*: Table[string, string]
+var returnArrayTbl*: Table[string, (string, string)] # customName: (type, size)
