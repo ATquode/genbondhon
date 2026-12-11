@@ -195,16 +195,16 @@ proc translateProc(node: PNode): string =
     anonymousTuplesNameToSig[origRetType].contains("cstring")
   ):
     containsStringRet = true
-  var retType =
-    if origRetType.contains("|"):
-      let containerTypeInfo = origRetType.split("|")
-      case containerTypeInfo[0]
-      of "array":
-        &"array[{containerTypeInfo[2]}, {containerTypeInfo[1].replaceType}]"
-      else:
-        origRetType
-    else:
-      origRetType
+  var retType = origRetType
+  if origRetType.contains("|"):
+    let containerTypeInfo = origRetType.split("|")
+    case containerTypeInfo[0]
+    of "array":
+      let memberType = containerTypeInfo[1]
+      let size = containerTypeInfo[2]
+      let retArrType = &"{memberType.capitalizeAscii}{size}Array"
+      returnArrayTbl[retArrType] = (memberType.replaceType, size)
+      retType = retArrType
   if flagEnums.contains(origRetType):
     hasFlagEnum = true
     retType = "int"
@@ -267,24 +267,22 @@ proc translateProc(node: PNode): string =
 
   else:
     return {origRetType}({valNames.zip(tupleMemberTypes).map(x => "$#: $#" % [x[0], x[0].convertType(x[1].replaceType, ConvertDirection.toC, flagEnums.contains(x[1]))]).join(", ")})"""
-    elif origRetType.contains("|"):
-      let containerTypeInfo = origRetType.split("|")
-      case containerTypeInfo[0]
-      of "array":
-        let procCallCapture =
-          if needJsFuncCall:
-            &"""var retArr: array[{containerTypeInfo[2]}, {containerTypeInfo[1]}]
+    elif returnArrayTbl.contains(retType):
+      let (memberType, size) = returnArrayTbl[retType]
+      let procCallCapture =
+        if needJsFuncCall:
+          &"""var retArr: array[{size}, {memberType.replaceType}]
   when defined(js):
     retArr = {procCallJs}
   else:
     retArr = {procCallNormal}"""
-          else:
-            &"""let retArr = {procCallNormal}"""
-        &"""{procCallCapture}
-  for i in 0 ..< {containerTypeInfo[2]}:
-    result[i] = {"retArr[i]".convertType(containerTypeInfo[1], ConvertDirection.toC)}"""
-      else:
-        &"""return {procCallNormal.convertType(origRetType, ConvertDirection.toC, flagEnums.contains(origRetType))}"""
+        else:
+          &"""let retArr = {procCallNormal}"""
+      &"""{procCallCapture}
+  var c_retArr: array[{size}, {memberType}]
+  for i in 0 ..< {size}:
+    c_retArr[i] = {"retArr[i]".convertType(memberType.replaceType, ConvertDirection.toC)}
+  return {retType}(values: c_retArr)"""
     else:
       let normalRet =
         &"return {procCallNormal.convertType(origRetType, ConvertDirection.toC, flagEnums.contains(origRetType))}"

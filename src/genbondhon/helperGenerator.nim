@@ -5,7 +5,7 @@
 import std/[paths, sequtils, strformat, strutils]
 import currentconfig
 
-var anonymousTuples*, cppEnums*: seq[string]
+var anonymousTuples*, cppEnums*, returnArrays*: seq[string]
 
 proc generateHelperFile*() =
   let fileName = "helper_types.h".Path
@@ -20,7 +20,9 @@ proc generateHelperFile*() =
     else:
       ""
   let cTupleSection = anonymousTuples.join("\n\n")
-  let helperTypes = [cppEnumSection, cTupleSection].filterIt(it != "").join("\n\n")
+  let cRetArraySection = returnArrays.join("\n\n")
+  let helperTypes =
+    [cppEnumSection, cTupleSection, cRetArraySection].filterIt(it != "").join("\n\n")
   if helperTypes.len == 0:
     return
   let fileContent =
