@@ -39,6 +39,7 @@ extra: No Op.
 failure
 hello ñíℳ
 nim
+rgb: 255, 87, 51
 set Game State result: 400
 success
 what

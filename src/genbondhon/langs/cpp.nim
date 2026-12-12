@@ -88,6 +88,10 @@ proc generateCppHeaderContent(
     if apiId == "NimMain":
       cppEnums = self.enumSeq
       generateHelperFile()
+      var i = 0
+      for retType in returnArrayTbl.keys:
+        cppApis[retType] = returnArrays[i]
+        inc i
       trApi = &"""extern "C" {trApi}"""
     cppApis[apiId] = trApi
   cppApis = self.handleEnumFlags(cppApis)
