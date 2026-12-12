@@ -88,5 +88,7 @@ int main() {
     cout << "avg: " << r << endl;
     const char *strArr[] = {"  Admin@Example.com ", "invalid-email", "support@company.org"};
     filterPrintEmails(strArr);
+    Int3Array colors = hexToRgb("#FF5733");
+    cout << "rgb: " << colors.values[0] << ", " << colors.values[1] << ", " << colors.values[2] << endl;
     return 0;
 }
