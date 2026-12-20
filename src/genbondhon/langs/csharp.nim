@@ -107,6 +107,7 @@ func translateProc(
     flagLookupTbl: Table[string, Table[string, string]],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrayTbl: Table[string, (string, string)],
 ): (string, string) =
   var shouldWrap = false
   let funcName = node.itemName
@@ -184,6 +185,8 @@ func translateProc(
       checkRestoreFlagEnumType(retTypeLookupKey, retType, flagLookupTbl[funcName])
     elif tupleNameSigTbl.contains(retType):
       convertTypeToStdType(retType, tupleNameSigTbl)
+    elif retArrayTbl.contains(retType):
+      &"{retArrayTbl[retType][0].replaceType}[]"
     else:
       retType
   var wrRetType = origRetType.replaceType
@@ -200,6 +203,15 @@ func translateProc(
       wrRetType = self.enumDataTypes[origRetType]
     elif tupleNameSigTbl.contains(retType):
       wrRetType = retType
+  elif retArrayTbl.contains(retType):
+    shouldWrap = true
+    if wrParamList.len == 0:
+      wrParamList = trParamList
+      for i in marshalledIndexList:
+        let marshalPartEnd = trParamList[i].find("] ")
+        let nonMarshalPart = trParamList[i][marshalPartEnd + 2 ..^ 1]
+        trParamList[i] = nonMarshalPart
+    wrRetType = retType
   let trProc =
     &"""{origRetType.replaceType} {funcName.capitalizeAscii}({trParamList.join(", ")})"""
   let wrProc = &"""{wrRetType} {funcName.wrapperFuncName}({wrParamList.join(", ")})"""
@@ -216,6 +228,10 @@ func translateProc(
       &"""
             var data = {procCallStmt};
             return ({tupleNameSigTbl[retType].split(",").len.generateValNames().map(x => "data.$#".format(x)).join(", ")});"""
+    elif retArrayTbl.contains(retType):
+      &"""
+            var data = {procCallStmt};
+            return data.values;"""
     else:
       &"""
             var data = {procCallStmt};
@@ -270,12 +286,13 @@ func translateApi(
     flagTbl: Table[string, Table[string, string]],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrTbl: Table[string, (string, string)],
 ): (string, string) =
   case api.kind
   of nkTypeDef:
     result = self.translateType(api)
   of nkProcDef, nkFuncDef, nkMethodDef:
-    result = self.translateProc(api, flagTbl, namedTypeTbl, tupleNameSigTbl)
+    result = self.translateProc(api, flagTbl, namedTypeTbl, tupleNameSigTbl, retArrTbl)
   else:
     result = (api.itemName, "Cannot translate Api to C#")
 
@@ -310,6 +327,18 @@ method convertEnumToEnumFlag(self: CSharpLangGen, enumBody: string): string =
     )
     .join("\n")
 
+func translateReturnArrayType(
+    retType: string, arrayType: string, size: string
+): (string, string) =
+  let arrayDef = &"""
+        [StructLayout(LayoutKind.Sequential)]
+        private struct {retType}
+        {{
+            [MarshalAs(UnmanagedType.ByValArray, SizeConst = {size})]
+            public {arrayType.replaceType}[] values;
+        }}"""
+  result = (retType, arrayDef)
+
 func generateDllWrapperContent(
     self: CSharpLangGen,
     bindingAST: seq[PNode],
@@ -317,11 +346,16 @@ func generateDllWrapperContent(
     flagLookupTbl: Table[string, Table[string, string]],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrTbl: Table[string, (string, string)],
 ): string =
   var cSharpApis: OrderedTable[string, string]
   for api in bindingAST:
     let (apiId, trApi) =
-      self.translateApi(api, flagLookupTbl, namedTypeTbl, tupleNameSigTbl)
+      self.translateApi(api, flagLookupTbl, namedTypeTbl, tupleNameSigTbl, retArrTbl)
+    if apiId == "NimMain":
+      for retType, (arrayType, size) in retArrTbl:
+        let (apiId, trApi) = translateReturnArrayType(retType, arrayType, size)
+        cSharpApis[apiId] = trApi
     cSharpApis[apiId] = trApi
   cSharpApis = self.handleEnumFlags(cSharpApis)
   cSharpApis = collect(initOrderedTable):
@@ -343,7 +377,8 @@ namespace {modName.capitalizeAscii}Lib
 
 proc generateCSharpDllWrapper(self: CSharpLangGen, bindingAST: seq[PNode]) =
   let content = self.generateDllWrapperContent(
-    bindingAST, moduleName, flagEnumRevrsLookupTbl, namedTypes, anonymousTuplesNameToSig
+    bindingAST, moduleName, flagEnumRevrsLookupTbl, namedTypes,
+    anonymousTuplesNameToSig, returnArrayTbl,
   )
   if showVerboseOutput:
     styledEcho fgGreen, "CSharp Dll Wrapper Content:"

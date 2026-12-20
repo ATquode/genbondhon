@@ -74,3 +74,5 @@ var o = Nomuna.CalculateAverage(n);
 Console.WriteLine($"avg: {o}");
 string[] strArray = ["  Admin@Example.com ", "invalid-email", "support@company.org"];
 Nomuna.FilterPrintEmails(strArray);
+int[] colors = Nomuna.HexToRgb("#FF5733");
+Console.WriteLine($"rgb: {colors[0]}, {colors[1]}, {colors[2]}");
