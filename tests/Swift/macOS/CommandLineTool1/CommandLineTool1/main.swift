@@ -78,3 +78,5 @@ let o = calculateAverage(scores: n)
 print("avg: \(o)")
 let strArr: [3 of String] = ["  Admin@Example.com ", "invalid-email", "support@company.org"]
 filterPrintEmails(rawEmails: strArr)
+let colors = hexToRgb(hex: "#FF5733")
+print("rgb: \(colors[0]), \(colors[1]), \(colors[2])")

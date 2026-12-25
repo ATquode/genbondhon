@@ -109,6 +109,7 @@ proc translateProc(
     flagEnumSeq: seq[string],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrayTbl: Table[string, (string, string)],
 ): (string, string) =
   let funcName = node.itemName
   let hasFlagEnum = flagLookupTbl.contains(funcName)
@@ -175,6 +176,8 @@ proc translateProc(
       checkRestoreFlagEnumType(retTypeLookupKey, retType, flagLookupTbl[funcName])
     elif tupleNameSigTbl.contains(retType):
       convertTypeToStdType(retType, tupleNameSigTbl)
+    elif retArrayTbl.contains(retType):
+      &"[{retArrayTbl[retType][1]} of {retArrayTbl[retType][0].replaceType}]"
     else:
       retType
   let retTypePart =
@@ -217,6 +220,17 @@ proc translateProc(
     retBody =
       &"""let cTuple = {procCallStmt}
     return ({memberNames.zip(memberTypesCompat).map(x => "cTuple.$#".format(x[0]).convertType(x[1], ConvertDirection.fromC, self.cModuleName)).join(", ")})"""
+  elif retArrayTbl.contains(retType):
+    let swiftArrType = retArrayTbl[retType][0].replaceType
+    retBody =
+      &"""let data = {procCallStmt}
+    let tupleC = data.values
+    return withUnsafeBytes(of: tupleC) {{ rawBuffer in
+        let buffer = rawBuffer.bindMemory(to: {swiftArrType.replaceType}.self)
+        return InlineArray {{ index in
+            {swiftArrType}(buffer[index])
+        }}
+    }}"""
   for (paramName, index) in stringMemberTuples:
     retBody =
       &"""{paramName}.{index}.withCString {{ {paramName}{index}CStr in
@@ -250,19 +264,22 @@ func {funcName}({trParamList.join(", ")}){retTypePart} {{
 }}"""
   result = (funcName, trResult)
 
-proc translateApi(
+func translateApi(
     self: SwiftLangGen,
     api: PNode,
     flagTbl: Table[string, Table[string, string]],
     flagList: seq[string],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrayTbl: Table[string, (string, string)],
 ): (string, string) =
   case api.kind
   of nkTypeDef:
     result = self.translateType(api)
   of nkProcDef, nkFuncDef, nkMethodDef:
-    result = self.translateProc(api, flagTbl, flagList, namedTypeTbl, tupleNameSigTbl)
+    result = self.translateProc(
+      api, flagTbl, flagList, namedTypeTbl, tupleNameSigTbl, retArrayTbl
+    )
   else:
     result = (api.itemName, "Cannot translate Api to Swift")
 
@@ -329,6 +346,7 @@ func withCStrArray<Result>(
         }}
     }}
 }}"""
+  # TODO: Intead of inserting before NimMain here, do it in the caller inside the loop.
   var pairSeq = apis.pairs.toSeq()
   var nimMainIndex = 0
   for i, pair in pairSeq:
@@ -344,8 +362,12 @@ proc generateSwiftWrapperContent(
   var swiftApis: OrderedTable[string, string]
   for api in bindingAST:
     let (apiId, trApi) = self.translateApi(
-      api, flagEnumRevrsLookupTbl, flagEnums, namedTypes, anonymousTuplesNameToSig
+      api, flagEnumRevrsLookupTbl, flagEnums, namedTypes, anonymousTuplesNameToSig,
+      returnArrayTbl,
     )
+    if apiId == "NimMain":
+      for retType in returnArrayTbl.keys:
+        swiftApis[retType] = ""
     swiftApis[apiId] = trApi
   swiftApis = self.handleEnumFlags(swiftApis)
   if self.containsStrArray:

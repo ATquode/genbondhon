@@ -43,6 +43,7 @@ avg: 3.0
 Valid email: 'admin@example.com'
 [Warning] Skipping invalid email: 'invalid-email'
 Valid email: 'support@company.org'
+rgb: 255, 87, 51
 '''
   disabled: windows
   disabled: linux
