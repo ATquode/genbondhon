@@ -39,6 +39,7 @@ import {
   swapBoundingBoxes,
   calculateAverage,
   filterPrintEmails,
+  hexToRgb,
 } from "./nomuna";
 
 noop();
@@ -114,3 +115,5 @@ let u = calculateAverage([1.0, 2.0, 3.0, 4.0, 5.0]);
 console.log(`avg: ${u}`);
 let strArr = ["  Admin@Example.com ", "invalid-email", "support@company.org"];
 filterPrintEmails(strArr);
+let colors = hexToRgb("#FF5733");
+console.log(`rgb: ${colors[0]}, ${colors[1]}, ${colors[2]}`);

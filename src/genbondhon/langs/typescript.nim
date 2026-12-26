@@ -59,6 +59,7 @@ func translateProc(
     flagLookupTbl: Table[string, Table[string, string]],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrTbl: Table[string, (string, string)],
 ): (string, string) =
   let funcName = node.itemName
   if funcName == "NimMain":
@@ -93,6 +94,8 @@ func translateProc(
       checkRestoreFlagEnumType(retTypeLookupKey, retType, flagLookupTbl[funcName])
     elif tupleNameSigTbl.contains(retType):
       convertTypeToStdType(retType, tupleNameSigTbl)
+    elif retArrTbl.contains(retType):
+      "$#[]" % retArrTbl[retType][0].replaceType
     else:
       retType
   let retTypePart =
@@ -111,12 +114,13 @@ func translateApi(
     flagTbl: Table[string, Table[string, string]],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrTbl: Table[string, (string, string)],
 ): (string, string) =
   case api.kind
   of nkTypeDef:
     result = self.translateType(api)
   of nkProcDef, nkFuncDef, nkMethodDef:
-    result = translateProc(api, flagTbl, namedTypeTbl, tupleNameSigTbl)
+    result = translateProc(api, flagTbl, namedTypeTbl, tupleNameSigTbl, retArrTbl)
   else:
     result = (&"fail-{$api.kind}", "Cannot translate Api to TypeScript")
 
@@ -141,11 +145,12 @@ func generateTypeScriptWrapperContent(
     flagLookupTbl: Table[string, Table[string, string]],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrTbl: Table[string, (string, string)],
 ): string =
   var typescriptApis: OrderedTable[string, string]
   for api in bindingAST:
     let (apiId, trApi) =
-      self.translateApi(api, flagLookupTbl, namedTypeTbl, tupleNameSigTbl)
+      self.translateApi(api, flagLookupTbl, namedTypeTbl, tupleNameSigTbl, retArrTbl)
     typescriptApis[apiId] = trApi
   typescriptApis = self.handleEnumFlags(typescriptApis)
   typescriptApis = collect(initOrderedTable):
@@ -159,7 +164,8 @@ func generateTypeScriptWrapperContent(
 
 proc generateTypeScriptDeclaration(self: TypeScriptLangGen, bindingAST: seq[PNode]) =
   let content = self.generateTypeScriptWrapperContent(
-    bindingAST, flagEnumRevrsLookupTbl, namedTypes, anonymousTuplesNameToSig
+    bindingAST, flagEnumRevrsLookupTbl, namedTypes, anonymousTuplesNameToSig,
+    returnArrayTbl,
   )
   if showVerboseOutput:
     styledEcho fgGreen, "TypeScript Declaration file content:"
