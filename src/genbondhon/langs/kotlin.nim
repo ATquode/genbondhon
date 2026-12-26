@@ -83,6 +83,7 @@ func translateProcToJNI(
     flagLookupTbl: Table[string, Table[string, string]],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrTbl: Table[string, (string, string)],
 ): string =
   let funcName = node.itemName
   let hasFlagEnum = flagLookupTbl.contains(funcName)
@@ -172,6 +173,8 @@ func translateProcToJNI(
       checkRestoreFlagEnumType(retTypeLookupKey, retType, flagLookupTbl[funcName])
     elif tupleNameSigTbl.contains(retType):
       "jobject"
+    elif retArrTbl.contains(retType):
+      "$#Array" % retArrTbl[retType][0].replaceTypeJni
     else:
       retType
   var trRetType = origRetType
@@ -265,6 +268,15 @@ func translateProcToJNI(
         let releaseArrayCode =
           &"""env->Release{paramType.replaceTypeC.capitalizeAscii}ArrayElements({paramName}, {jParamName}, JNI_ABORT);"""
         postCallLines.add(releaseArrayCode)
+  if retArrTbl.contains(retType):
+    let (arrType, size) = retArrTbl[retType]
+    let sizeConst = &"jsize size = {size};"
+    preCallLines.insert(sizeConst, 0)
+    let arrSetup =
+      &"""{trRetType} dataArr = env->New{arrType.replaceTypeC.capitalizeAscii}Array(size);
+    env->Set{arrType.replaceTypeC.capitalizeAscii}ArrayRegion(dataArr, 0, size, data.values);"""
+    postCallLines.add(arrSetup)
+    retLine = "return dataArr;"
 
   var procCallLine = &"{procCallStmt};"
   if origRetType != "void":
@@ -300,13 +312,15 @@ func translateApiToJNI(
     flagTbl: Table[string, Table[string, string]],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrTbl: Table[string, (string, string)],
 ): string =
   case api.kind
   of nkTypeDef:
     result = "" # C/C++ header has the definition
   of nkProcDef, nkFuncDef, nkMethodDef:
-    result =
-      self.translateProcToJNI(api, className, flagTbl, namedTypeTbl, tupleNameSigTbl)
+    result = self.translateProcToJNI(
+      api, className, flagTbl, namedTypeTbl, tupleNameSigTbl, retArrTbl
+    )
   else:
     result = "Cannot translate Api to JNI"
 
@@ -316,7 +330,8 @@ proc generateJNIWrapperContent(
   var jniApis: seq[string]
   for api in bindingAST:
     let trApi = self.translateApiToJNI(
-      api, className, flagEnumRevrsLookupTbl, namedTypes, anonymousTuplesNameToSig
+      api, className, flagEnumRevrsLookupTbl, namedTypes, anonymousTuplesNameToSig,
+      returnArrayTbl,
     )
     if trApi != "":
       jniApis.add(trApi)
@@ -672,6 +687,7 @@ func translateProc(
     flagEnumSeq: seq[string],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrTbl: Table[string, (string, string)],
 ): (string, string) =
   var shouldWrap = false
   let funcName = node.itemName
@@ -731,6 +747,8 @@ func translateProc(
       checkRestoreFlagEnumType(retTypeLookupKey, retType, flagLookupTbl[funcName])
     elif tupleNameSigTbl.contains(retType):
       convertTypeToStdType(retType, tupleNameSigTbl)
+    elif retArrTbl.contains(retType):
+      "$#Array" % retArrTbl[retType][0].replaceType
     else:
       retType
   let retTypePart =
@@ -794,12 +812,15 @@ func translateApi(
     flagList: seq[string],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrTbl: Table[string, (string, string)],
 ): (string, string) =
   case api.kind
   of nkTypeDef:
     result = self.translateType(api)
   of nkProcDef, nkFuncDef, nkMethodDef:
-    result = self.translateProc(api, flagTbl, flagList, namedTypeTbl, tupleNameSigTbl)
+    result = self.translateProc(
+      api, flagTbl, flagList, namedTypeTbl, tupleNameSigTbl, retArrTbl
+    )
   else:
     result = (&"fail-{$api.kind}", "Cannot translate Api to Kotlin")
 
@@ -822,11 +843,16 @@ func generateKotlinWrapperContent(
     flagSeq: seq[string],
     namedTypeTbl: Table[string, NamedTypeCategory],
     tupleNameSigTbl: Table[string, string],
+    retArrTbl: Table[string, (string, string)],
 ): string =
   var kotlinApis: OrderedTable[string, string]
   for api in bindingAST:
-    let (apiId, trApi) =
-      self.translateApi(api, flagLookupTbl, flagSeq, namedTypeTbl, tupleNameSigTbl)
+    let (apiId, trApi) = self.translateApi(
+      api, flagLookupTbl, flagSeq, namedTypeTbl, tupleNameSigTbl, retArrTbl
+    )
+    if apiId == "NimMain":
+      for retType in retArrTbl.keys:
+        kotlinApis[retType] = ""
     kotlinApis[apiId] = trApi
   kotlinApis = self.handleEnumFlags(kotlinApis)
   kotlinApis = collect(initOrderedTable):
@@ -859,7 +885,7 @@ class {modName.className} {{
 proc generateKotlinWrapper(self: KotlinLangGen, bindingAST: seq[PNode]) =
   let content = self.generateKotlinWrapperContent(
     bindingAST, moduleName, moduleName.jniLibName, flagEnumRevrsLookupTbl, flagEnums,
-    namedTypes, anonymousTuplesNameToSig,
+    namedTypes, anonymousTuplesNameToSig, returnArrayTbl,
   )
   if showVerboseOutput:
     styledEcho fgGreen, "Kotlin wrapper content:"

@@ -70,6 +70,8 @@ class MainViewModel : ViewModel() {
         Log.d("nomuna", "avg: $n")
         val strArr = arrayOf("  Admin@Example.com ", "invalid-email", "support@company.org")
         nomuna.filterPrintEmails(strArr)
+        val colors = nomuna.hexToRgb("#FF5733")
+        Log.d("nomuna", "rgb: ${colors[0]}, ${colors[1]}, ${colors[2]}")
     }
 
     val retCardUiState =
