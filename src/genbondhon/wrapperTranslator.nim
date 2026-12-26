@@ -282,7 +282,10 @@ proc translateProc(node: PNode): string =
   var c_retArr: array[{size}, {memberType}]
   for i in 0 ..< {size}:
     c_retArr[i] = {"retArr[i]".convertType(memberType.replaceType, ConvertDirection.toC)}
-  return {retType}(values: c_retArr)"""
+  when defined(js):
+    return c_retArr
+  else:
+    return {retType}(values: c_retArr)"""
     else:
       let normalRet =
         &"return {procCallNormal.convertType(origRetType, ConvertDirection.toC, flagEnums.contains(origRetType))}"

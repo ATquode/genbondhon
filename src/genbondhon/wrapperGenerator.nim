@@ -222,13 +222,19 @@ proc getCppDefs(
     result.add("\n" & anonTupleJsPart)
 
 func getCommonDefs(retArrTbl: Table[string, (string, string)]): string =
-  var arrays: seq[string]
+  var cArrays, jsArrays: seq[string]
   for retType, (arrayType, size) in retArrTbl:
-    let arrayDef =
+    let cArrayDef =
       &"""type {retType}* {{.importc, header: "helper_types.h".}} = object
-  values*: array[{size}, {arrayType}]"""
-    arrays.add(arrayDef)
-  return arrays.join("\n\n")
+    values*: array[{size}, {arrayType}]"""
+    let jsArrayDef = &"type {retType}* = array[{size}, {arrayType}]"
+    cArrays.add(cArrayDef)
+    jsArrays.add(jsArrayDef)
+  result =
+    &"""when defined(js):
+  {jsArrays.join("\n\n  ")}
+else:
+  {cArrays.join("\n\n  ")}"""
 
 func wrapImportStdLibs(libs: seq[string]): string =
   if libs.len == 0:
