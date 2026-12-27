@@ -90,5 +90,7 @@ int main() {
     filterPrintEmails(strArr);
     Int3Array colors = hexToRgb("#FF5733");
     cout << "rgb: " << colors.values[0] << ", " << colors.values[1] << ", " << colors.values[2] << endl;
+    String2Array header = parseHeader("Content-Type: application/json; charset=utf-8");
+    cout << "headers: " << header.values[0] << ", " << header.values[1] << endl;
     return 0;
 }
