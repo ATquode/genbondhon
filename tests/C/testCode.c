@@ -99,5 +99,7 @@ int main() {
     filterPrintEmails(strArr);
     Int3Array colors = hexToRgb("#FF5733");
     printf("rgb: %d, %d, %d\n", colors.values[0], colors.values[1], colors.values[2]);
+    String2Array header = parseHeader("Content-Type: application/json; charset=utf-8");
+    printf("headers: %s, %s\n", header.values[0], header.values[1]);
     return 0;
 }

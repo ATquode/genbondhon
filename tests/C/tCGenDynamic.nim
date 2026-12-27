@@ -37,6 +37,7 @@ avg: 3.000000
 direction raw value: 2
 extra: No Op.
 failure
+headers: Content-Type, application/json; charset=utf-8
 hello ñíℳ
 nim
 rgb: 255, 87, 51

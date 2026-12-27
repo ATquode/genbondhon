@@ -44,6 +44,7 @@ Valid email: 'admin@example.com'
 [Warning] Skipping invalid email: 'invalid-email'
 Valid email: 'support@company.org'
 rgb: 255, 87, 51
+headers: Content-Type, application/json; charset=utf-8
 '''
 """
 #!fmt: on
