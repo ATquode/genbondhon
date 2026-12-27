@@ -211,6 +211,20 @@ func hexToRgb*(hex: string): array[3, int] =
   except ValueError:
     discard
 
+func parseHeader*(line: string): array[2, string] =
+  let colonIdx = line.find(':')
+  if colonIdx != -1:
+    result[0] = line[0 ..< colonIdx].strip()
+    result[1] = line[colonIdx + 1 .. ^1].strip()
+  else:
+    result = ["", ""]
+
+# Usage
+#let header = parseHeader("Content-Type: application/json; charset=utf-8")
+
+#echo header[0]  # Output: Content-Type
+#echo header[1]  # Output: application/json; charset=utf-8
+
 #[
 
 {

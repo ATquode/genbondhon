@@ -8,7 +8,7 @@ import
     [currentconfig, parseutil, wrapperTranslator, wrapperGenerator, util]
 
 let filePath = "tests/nomuna.nim".Path # Testament starts from parent of `tests` dir
-let publicApiCount = 39
+let publicApiCount = 40
 origFile = filePath
 moduleName = filePath.lastPathPart.splitFile.name.string
 bindingDirPath = "bindingTest".Path
@@ -28,11 +28,14 @@ let (wrappedApis, wrappableAST, unwrappableAST) =
 let wrappedFile =
   wrappedApis.generateWrapperFile(wrappedFileName, wrappableAST, unwrappableAST)
 let bindingApis = wrappedFile.parsePublicAPIs()
-check bindingApis.len == publicApiCount + 6 - unwrappableAST.len
-  # public APIs + NimMain() + anonymous tuples (4) + return arrays (1) - Unwrappable APIs
+check bindingApis.len == publicApiCount + 7 - unwrappableAST.len
+  # public APIs + NimMain() + anonymous tuples (4) + return arrays (2) - Unwrappable APIs
 
 var expectedWrapperProcs =
-  @["Int2Tuple", "Double4Tuple", "Int3Tuple", "Int4StringTuple", "Int3Array", "NimMain"]
+  @[
+    "Int2Tuple", "Double4Tuple", "Int3Tuple", "Int4StringTuple", "String2Array",
+    "Int3Array", "NimMain",
+  ]
 expectedWrapperProcs.add(
   expectedPublicNames.toOpenArray(5, expectedPublicNames.len - 1)
     # Drop Unwrappable APIs from `expectedPublicNames` - Direction, GameState etc.
